@@ -5,7 +5,7 @@
 **Open the app:** https://ajdrozd-ux.github.io/send-it-inspector/
 
 ## How it works
-1. **Add the bike.** Tap *Start New Inspection* and enter the make and model. The app detects the bike type and adds the right checks. Add the listing link, seller, asking price and appointment.
+1. **Add the bike.** Tap *Start New Inspection* and enter the make and model. The app detects the bike type and adds the right checks. Add the year to see known problems for that model (recalls and parts that tend to fail), which are added to the checklist. Bikes not on the list get checks for their engine type (2-stroke or 4-stroke) instead. Add the listing link, seller, asking price and appointment.
 2. **Check the VIN.** Type the VIN from the steering head to confirm the maker and model year.
 3. **Go through the checklist.** Mark each item Good, Issue or Skip. Dealbreaker items are flagged. Tap *Photo* on any item to take a picture with your camera.
 4. **Get the verdict.** See the score, every problem found and a clear call.
@@ -36,4 +36,5 @@ Everything stays on your phone. There's no account and nothing is uploaded. Phot
 ### For developers
 - `index.html` – the whole app (vanilla JS, no build step)
 - `manifest.webmanifest`, `icons/` – install name and home-screen icons
+- `KNOWN` in `index.html` – the curated known-issues list. Each entry is a make, a model pattern, a year range and its checks. Only add problems backed by a recall or widely reported by owners and the press.
 - `sw.js` – offline cache. Bump `CACHE` when releasing changes so installed phones update.

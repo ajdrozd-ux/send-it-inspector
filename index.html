@@ -179,6 +179,13 @@ legend { font-family: var(--display); font-weight: 700; letter-spacing: .1em; te
 .cat.special .cat-h { background: linear-gradient(90deg, #3a2410, var(--panel-2)); }
 .cat-h b { font-family: var(--display); font-size: 17px; letter-spacing: .05em; text-transform: uppercase; }
 .cat-h span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.known { margin-top: 2px; background: var(--bg); border: 1px solid #6b4317; border-radius: 10px; padding: 10px; }
+.known:empty { display: none; }
+.known-h { font-family: var(--display); font-size: 16px; letter-spacing: .04em; text-transform: uppercase; color: var(--orange); margin-bottom: 6px; }
+.known ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.known li { display: grid; gap: 2px; font-size: 14px; }
+.known li span { color: var(--muted); font-size: 13px; }
+.cat-note { padding: 8px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
 .check { padding: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
 .check .q { font-weight: 600; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 .check .how { font-size: 13px; color: var(--muted); }
@@ -410,6 +417,141 @@ function classify(make, model) {
   return null;
 }
 
+/* ---------- Known issues by year, make and model (offline, curated) ----------
+   Each entry matches a make, a model pattern (spaces and dashes removed, upper case) and a year range.
+   Only problems backed by recalls or widely reported by owners and the moto press go here. */
+const RECALL_CHECK = ["k-recall", "Open recalls", "Call a dealer for this brand and give them the VIN. They can tell you if any recall work is still open, and it's fixed free.", false];
+const KNOWN = [
+  { make: "Honda", re: /^CRF250[RX]$/, from: 2004, to: 2017, items: [
+    ["k-hon-ti250", "Intake valve wear", "These have titanium intake valves that are known to wear and tighten up. Hard starting when hot, or needing lots of kicks, is the warning sign. Ask when the valves were last checked or replaced.", false]] },
+  { make: "Honda", re: /^CRF450R$/, from: 2002, to: 2008, items: [
+    ["k-hon-ti450", "Intake valve wear", "The titanium intake valves on these are known to wear and tighten up. Hard starting when hot is the warning sign. Ask when the valves were last checked or replaced.", false]] },
+  { make: "Honda", re: /^CRF450X$/, from: 2005, to: 2017, items: [
+    ["k-hon-ti450x", "Intake valve wear", "The titanium intake valves are known to wear and tighten up, especially if the air filter was neglected. Hard starting when hot is the warning sign. Ask when the valves were last checked.", false]] },
+  { make: "Honda", re: /^CRF250R$/, from: 2018, to: 2018, items: [
+    ["k-hon-250clutch", "Clutch basket recall", "Honda recalled the 2018 CRF250R because the clutch basket can fail and lock up the engine. Ask if the recall was done, or have a Honda dealer check the VIN.", false]] },
+  { make: "Honda", re: /^CRF450RX?$/, from: 2017, to: 2020, items: [
+    ["k-hon-450clutch", "Clutch wear", "Owners of 2017 to 2020 models report short stock clutch life. On a test ride, pull hard in 3rd and watch for the revs rising without the bike speeding up. Ask if the clutch has been replaced or upgraded.", false]] },
+  { make: "Yamaha", re: /^YZ250F$/, from: 2015, to: 2015, items: [
+    ["k-yam-250f15", "Engine lock-up recall", "Early 2015 YZ250Fs were recalled because the engine could lock up. Ask if the recall work was done, or have a Yamaha dealer check the VIN.", false]] },
+  { make: "Kawasaki", re: /^KX250F$/, from: 2004, to: 2007, items: [
+    ["k-kaw-250fti", "Valve wear", "The titanium valves on these wear quickly, faster with a dirty air filter. Hard hot starts or backfiring point to worn valves. Also look for cracks in the rubber intake boot between the carb and the head.", false]] },
+  { make: "Kawasaki", re: /^KLR650/, from: 1987, to: 2007, items: [
+    ["k-kaw-doohickey", "Balancer chain adjuster (\"doohickey\")", "The stock adjuster lever is known to break, and that can wreck the engine. Ask if it's been replaced with an aftermarket kit and look for the receipt. If not, budget for the upgrade.", false]] },
+  { make: "Kawasaki", re: /^KLR650/, from: 2008, to: 2018, items: [
+    ["k-kaw-doohickey2", "Balancer chain adjuster (\"doohickey\")", "Kawasaki strengthened this part in 2008, but some owners still report broken tensioner springs. Ask if it's been upgraded.", false]] },
+  { make: "Suzuki", re: /^DRZ400/, from: 2000, to: 2026, items: [
+    ["k-suz-sprocket", "Front sprocket nut", "The countershaft sprocket nut is known to work loose. Pull the front sprocket cover and check the nut is tight and the splines aren't worn.", false],
+    ["k-suz-stator", "Charging system", "Older DR-Z400s are known for stator failures that cause hard starts and a dead battery. With a meter on the battery and the engine revved, look for about 13 to 14.5 V.", false]] },
+  { make: "Suzuki", re: /^DRZ400S/, from: 2000, to: 2026, items: [
+    ["k-suz-stand", "Side-stand switch", "A faulty side-stand switch can cause stalling or a no-start. With the engine running and the stand up, pull the clutch and click it into gear. It should keep running.", false]] },
+  { make: "KTM", re: /^(250|300)(XCW|EXC|XC)?TPI$/, from: 2018, to: 2018, items: [
+    ["k-ktm-tpifilter", "In-tank fuel filter", "On 2018 TPI models the fuel filter inside the tank can crack or leak at its seam, dropping fuel pressure. Hard starts, bogging and lean running are the signs. Ask if it's been replaced.", false]] },
+  { make: "Husqvarna", re: /^TE(250|300)I$/, from: 2018, to: 2018, items: [
+    ["k-ktm-tpifilter", "In-tank fuel filter", "On 2018 fuel-injected two-strokes the fuel filter inside the tank can crack or leak at its seam, dropping fuel pressure. Hard starts, bogging and lean running are the signs. Ask if it's been replaced.", false]] },
+  { make: "KTM", re: /^(250|300)(XCW|EXC|XC)?TPI$/, from: 2018, to: 2023, items: [
+    ["k-ktm-tpicold", "Cold seizure", "Fuel-injected two-strokes can seize if ridden hard before they warm up. Ask how the seller warms it up, and listen for a knock or rattle from the cylinder.", false]] },
+  { make: "Husqvarna", re: /^TE(250|300)I$/, from: 2018, to: 2023, items: [
+    ["k-ktm-tpicold", "Cold seizure", "Fuel-injected two-strokes can seize if ridden hard before they warm up. Ask how the seller warms it up, and listen for a knock or rattle from the cylinder.", false]] },
+  { make: "KTM", re: /^690ENDURO/, from: 2008, to: 2008, items: [
+    ["k-ktm-690pump", "Fuel pump and stalling", "The first 690 Enduros are known for fuel pump trouble and stalling. Ask if the pump has been replaced and the ECU updated.", false]] },
+  { make: "KTM", re: /^690ENDURO/, from: 2013, to: 2014, items: [
+    ["k-ktm-690rocker", "Rocker arm roller", "The rocker arm roller pins on 2013 and 2014 models are known to fail. Ask if the rocker arms were updated to the 2015 parts, and listen for ticking from the top of the engine.", false]] },
+  { make: "KTM", re: /^690ENDURO/, from: 2018, to: 2020, items: [
+    ["k-ktm-690slave", "Clutch slave cylinder recall", "KTM recalled these because a seal in the clutch slave cylinder can leak and the clutch can suddenly stop working. Ask if the recall was done, or have a dealer check the VIN.", false]] },
+  { make: "Husqvarna", re: /^701/, from: 2018, to: 2020, items: [
+    ["k-ktm-690slave", "Clutch slave cylinder recall", "Husqvarna recalled these because a seal in the clutch slave cylinder can leak and the clutch can suddenly stop working. Ask if the recall was done, or have a dealer check the VIN.", false]] }
+];
+const normModel = (model) => (model || "").toUpperCase().replace(/[\s\-\/.]/g, "");
+// Known issues for this exact bike. needsYear is true when the model is on file but no year was entered.
+function knownFor(x) {
+  const m = normModel(x.model), y = parseInt(x.year, 10);
+  if (!m || !x.make) return { items: [], needsYear: false };
+  const hits = KNOWN.filter((k) => k.make === x.make && k.re.test(m));
+  if (!y) return { items: [], needsYear: hits.length > 0 };
+  const items = [], seen = new Set();
+  for (const k of hits) if (y >= k.from && y <= k.to) for (const it of k.items) if (!seen.has(it[0])) { seen.add(it[0]); items.push(it); }
+  return { items, needsYear: false };
+}
+
+/* ---------- Engine type: 2-stroke or 4-stroke, and size ---------- */
+function engineOf(x) {
+  const m = normModel(x.model), y = parseInt(x.year, 10) || 0;
+  const ccm = m.match(/(\d{2,4})/); const cc = ccm ? Number(ccm[1]) : null;
+  let s = null;
+  switch (x.make) {
+    case "Honda": s = /^(CRF|XR|TRX)/.test(m) ? 4 : /^CR\d/.test(m) ? 2 : null; break;
+    case "Yamaha": s = /^(YZ|WR)\d+F/.test(m) || /^(WR\d+R|WR450|TTR|XT|TW)/.test(m) ? 4 : /^(YZ\d+X?$|PW)/.test(m) ? 2 : null; break;
+    case "Kawasaki":
+      if (/^(KX\d+F|KLX|KLR|KX450)/.test(m)) s = 4;
+      else if (/^KX(65|85|100|112|125)/.test(m)) s = 2;
+      else if (/^KX250/.test(m)) s = y >= 2019 ? 4 : y && y <= 2008 ? 2 : null;
+      break;
+    case "Suzuki": s = /^(RMZ|DRZ|DR\d|RMX450)/.test(m) ? 4 : /^RM\d/.test(m) ? 2 : null; break;
+    case "KTM":
+      if (/(SXF|XCF|EXCF|SMR|ENDURO|ADVENTURE)/.test(m) || (cc && cc >= 350)) s = 4;
+      else if (cc && cc <= 300 && /(SX|XC|EXC|TPI)/.test(m)) s = 2;
+      break;
+    case "Husqvarna":
+      if (y && y < 2014) s = /^(TC|TE|TXC|SMR)/.test(m) ? 4 : /^(CR|WR)/.test(m) ? 2 : null;
+      else s = /^(FC|FE|FX|FS|701|501|401)/.test(m) ? 4 : /^(TC|TE|TX)/.test(m) ? 2 : null;
+      break;
+    case "GasGas": s = /^(MC|EX|EC|ES)\d*F/.test(m) ? 4 : /^(MC|EX|EC|XC)\d/.test(m) ? 2 : null; break;
+    case "Beta": s = cc ? (cc >= 350 ? 4 : 2) : null; break;
+  }
+  if (!s && x.stroke) s = Number(x.stroke);
+  return { stroke: s, cc };
+}
+function engineDetected(x) { const t = { ...x, stroke: "" }; return !!engineOf(t).stroke; }
+
+// Fallback tips when the model isn't on the known-issues list.
+const TIPS = {
+  2: [
+    ["t2-topend", "When was the top end done?", "Two-strokes need a new piston and rings regularly. Ask for the hours since the last one. A metallic rattle when cold is piston slap.", false],
+    ["t2-pv", "Power valve", "If it has one, ask when it was last cleaned. A gummed-up power valve makes the bike flat up top.", false],
+    ["t2-reeds", "Reed valve", "Fuel spitting back out of the carb or hard starting can mean chipped reed petals.", false],
+    ["t2-seal", "Crank seals and air leaks", "An idle that hangs high after you blip the throttle points to an air leak or a worn crank seal, which can seize the engine.", false],
+    ["t2-spooge", "Exhaust spooge and silencer", "Oily drips at the pipe joints are normal in small amounts. A loud, raspy silencer needs repacking.", false]],
+  4: [
+    ["t4-valves", "Valve clearances", "Ask when the valves were last checked. Hard starting when hot is the classic sign of tight valves.", false],
+    ["t4-oil", "Oil condition", "Check the sight glass or dipstick. Milky oil means coolant is getting in. Very dark or low oil means poor care.", false],
+    ["t4-camchain", "Cam chain noise", "Listen at idle for a rattle from the top of the engine. A worn cam chain or tensioner.", false],
+    ["t4-hotstart", "Hot restart", "After a ride, shut it off and restart it. It should fire within a few kicks or one press of the button.", false],
+    ["t4-fuel", "Fuel system", "Bikes that sat with old gas often only run on choke. EFI bikes should idle steady with no warning light.", false]],
+  mini: ["t-mini", "Kid-bike wear", "Small bikes get dropped a lot. Check for bent bars and levers, a sticky throttle, and a kick-start that slips.", false],
+  big4: ["t-big4", "Kickback and decompressor", "Big four-strokes can kick back hard. If it has an auto-decompressor, it should kick over smoothly.", false]
+};
+function tipsFor(x) {
+  const e = engineOf(x); if (!e.stroke) return [];
+  const t = [...TIPS[e.stroke]];
+  if (e.cc && e.cc <= 150) t.push(TIPS.mini);
+  if (e.stroke === 4 && e.cc && e.cc >= 450) t.push(TIPS.big4);
+  return t;
+}
+const strokeLabel = (e) => `${e.stroke}-stroke${e.cc ? " " + e.cc : ""}`;
+const GUIDANCE = "General guidance from recalls and owner reports. Not every bike will have these problems.";
+// The extra checklist section: known issues if we have them, otherwise tips for the engine type.
+function knownCategory(x) {
+  const k = knownFor(x);
+  if (k.items.length) return { id: "x-known", name: "Known issues", note: GUIDANCE, checks: [...k.items, RECALL_CHECK] };
+  const tips = tipsFor(x);
+  if (tips.length) return { id: "x-tips", name: `${strokeLabel(engineOf(x))} checks`, note: "No known issues on file for this model, so here's what to look at on this type of engine.", checks: [...tips, RECALL_CHECK] };
+  return null;
+}
+function knownHTML(x) {
+  if (!x.make || !x.model) return "";
+  const k = knownFor(x), e = engineOf(x);
+  if (k.items.length) return `<div class="known"><div class="known-h">Known issues · ${esc(bikeName(x))}</div>
+    <ul>${k.items.map((i) => `<li><b>${esc(i[1])}</b><span>${esc(i[2])}</span></li>`).join("")}</ul>
+    <div class="hint">${GUIDANCE} Added to your checklist.</div></div>`;
+  const needYear = k.needsYear ? `<div class="hint" style="margin-bottom:6px">Enter the year to see known issues for this model.</div>` : "";
+  if (e.stroke) return `<div class="known">${needYear}<div class="known-h">${esc(strokeLabel(e))} tips</div>
+    <div class="hint">No known issues on file for this model, so ${knownCategory(x).checks.length} checks for this type of engine were added to your checklist.</div>
+    ${!engineDetected(x) ? strokeChips(x) : ""}</div>`;
+  return `<div class="known">${needYear}<div class="hint">Is it a 2-stroke or a 4-stroke? Pick one to add engine checks.</div>${strokeChips(x)}</div>`;
+}
+const strokeChips = (x) => `<div class="chips" style="margin-top:6px">${[2, 4].map((n) => `<button type="button" class="chip" data-act="stroke" data-s="${n}" aria-pressed="${Number(x.stroke) === n}">${n}-stroke</button>`).join("")}</div>`;
+
 /* ---------- VIN decode (offline) ---------- */
 const WMI = { JH2: "Honda", JYA: "Yamaha", JKA: "Kawasaki", JKB: "Kawasaki", JS1: "Suzuki", VBK: "KTM group (KTM, Husqvarna, GasGas)", "1HF": "Honda (USA)", "5KT": "Kawasaki (USA)" };
 const YEAR = "ABCDEFGHJKLMNPRSTVWXY";
@@ -470,7 +612,11 @@ function fmtWhen(s) {
 }
 function localDT(daysAhead, h, m) { const d = new Date(); d.setDate(d.getDate() + daysAhead); d.setHours(h, m, 0, 0); const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(h)}:${p(m)}`; }
 
-function categoriesFor(x) { return x.type && SPECIAL[x.type] ? [...BASE, SPECIAL[x.type]] : BASE; }
+function categoriesFor(x) {
+  const cats = x.type && SPECIAL[x.type] ? [...BASE, SPECIAL[x.type]] : [...BASE];
+  const k = knownCategory(x); if (k) cats.push(k);
+  return cats;
+}
 function allChecks(x) { return categoriesFor(x).flatMap((c) => c.checks.map(([id, q, how, crit]) => ({ id, q, how, crit, cat: c.name }))); }
 function scoreOf(x) {
   const checks = allChecks(x);
@@ -730,6 +876,7 @@ function renderDetails(x) {
       </div>
       <div class="field"><label for="model">Model</label><input id="model" name="model" placeholder="e.g. YZ250F, CRF250L, 300 XC-W" value="${esc(x.model)}"></div>
       <div class="detect" id="detect">${detectHTML(x, auto)}</div>
+      <div id="knownbox">${knownHTML(x)}</div>
       <div class="row">
         <div class="field"><label for="hours">Engine hours</label><input id="hours" name="hours" inputmode="numeric" placeholder="Hour meter" value="${esc(x.hours)}"></div>
         <div class="field"><label for="miles">Miles</label><input id="miles" name="miles" inputmode="numeric" placeholder="Odometer" value="${esc(x.miles)}"></div>
@@ -803,6 +950,7 @@ function renderChecklist(x) {
       const open = openCats[c.id] ?? (ci === 0 || c.id.startsWith("x-"));
       return `<section class="cat ${c.id.startsWith("x-") ? "special" : ""}">
         <button class="cat-h" data-act="cat" data-c="${c.id}" aria-expanded="${open}"><b>${c.name}</b><span>${done}/${c.checks.length} ${open ? "▴" : "▾"}</span></button>
+        ${open && c.note ? `<div class="cat-note">${esc(c.note)}</div>` : ""}
         ${open ? c.checks.map(([id, q, how, crit]) => {
           const g = x.checks[id];
           return `<div class="check ${g === "issue" ? "is-issue" : ""}">
@@ -872,7 +1020,7 @@ function renderHelp() {
 
     <h2>Buying a bike, step by step</h2>
     <ol class="steps">
-      <li><b>Add the bike</b><p>Tap <em>Start New Inspection</em> and enter the make and model. The app works out whether it's a motocross, trail, dual-sport or enduro bike and adds the right checks. Paste the listing link, the seller's name and number, the asking price and when you're meeting.</p></li>
+      <li><b>Add the bike</b><p>Tap <em>Start New Inspection</em> and enter the make and model. The app works out whether it's a motocross, trail, dual-sport or enduro bike and adds the right checks. Add the year too: if that model has known problems, like a recall or a part that tends to fail, you'll see them right away and they're added to the checklist. Paste the listing link, the seller's name and number, the asking price and when you're meeting.</p></li>
       <li><b>Check the VIN</b><p>At the bike, type the VIN from the steering head. The app shows the maker and model year so you can catch a bike that isn't what the ad says.</p></li>
       <li><b>Go through the checklist</b><p>Mark each item <em>Good</em>, <em>Issue</em> or <em>Skip</em>. Each one tells you what to look for. Items marked <span class="crit">Dealbreaker</span> are the ones that can cost more than the bike is worth. When you mark an issue, jot down what's wrong and what it might cost to fix. Tap <em>Photo</em> on any item to snap it with your camera. Every photo is saved with the bike and shows on its report.</p></li>
       <li><b>Get the verdict</b><p>Tap <em>See the verdict</em>. You'll see the score, every problem found, and a straight answer.</p></li>
@@ -1099,10 +1247,12 @@ function bindDetails(x) {
       if (!x._typePicked) x.type = classify(x.make, x.model);
       document.getElementById("detect").innerHTML = detectHTML(x, classify(x.make, x.model));
     }
+    if (t.name === "year") x.year = t.value;
     if (t.name === "vin") {
       const v = decodeVin(t.value); document.getElementById("vinout").innerHTML = vinHTML(v);
-      if (v && v.ok && v.year && !document.getElementById("year").value) document.getElementById("year").value = v.year;
+      if (v && v.ok && v.year && !document.getElementById("year").value) x.year = document.getElementById("year").value = String(v.year);
     }
+    if (["make", "model", "year", "vin"].includes(t.name)) document.getElementById("knownbox").innerHTML = knownHTML(x);
     if (["asking", "bookValue"].includes(t.name)) {
       const tmp = { ...x }; for (const el of f.elements) if (el.name) tmp[el.name] = el.value;
       if (!x._typePicked) tmp.type = classify(tmp.make, tmp.model);
@@ -1311,6 +1461,7 @@ app.addEventListener("click", (e) => {
     go(el.dataset.to);
   }
   else if (act === "save-home") { readForm(x); commitDraft(x); toast("Saved"); go("home"); }
+  else if (act === "stroke") { x.stroke = el.dataset.s; document.getElementById("knownbox").innerHTML = knownHTML(x); save(); }
   else if (act === "type") { x.type = el.dataset.t; x._typePicked = true; document.getElementById("detect").innerHTML = detectHTML(x, classify(x.make, x.model)); save(); }
   else if (act === "ph-target") photoTarget = { id: x.id, check: el.dataset.check || null };
   else if (act === "view-photo") { if (view.name === "details") readForm(x); openViewer(x, el.dataset.pid, el.dataset.scope); }
